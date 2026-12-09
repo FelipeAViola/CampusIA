@@ -77,7 +77,14 @@ export function createWorker(assets,fetcher=fetch) {
           body:JSON.stringify({model:env.OPENAI_MODEL||'gpt-4.1-mini',store:false,max_output_tokens:650,
             instructions,input:'Referências selecionadas (resumos locais):\n'+JSON.stringify(docs.map(d=>({title:d.title,text:d.text})))+'\n\nPergunta:\n'+body.message.trim()})
         });}finally{clearTimeout(timer);}
-        if(!response.ok)return json({error:response.status===429?'O serviço de IA está no limite de uso. Tente o modo local.':'Não foi possível obter resposta da IA. Você pode usar o modo local.',code:'provider_error'},502);
+        if(!response.ok){
+          let upstreamCode;try{const problem=(await response.json())?.error;upstreamCode=problem?.code||problem?.type;}catch{}
+          const quotaMessages={credit_balance_exhausted:'A OpenAI informou que não há créditos de API disponíveis nesta organização.',organization_usage_limit_exceeded:'A organização atingiu o limite de uso da API definido pela OpenAI.',organization_spend_limit_exceeded:'A organização atingiu seu limite de gastos da API.',project_spend_limit_exceeded:'O projeto atingiu seu limite de gastos da API.',api_key_spend_limit_exceeded:'A chave atingiu seu limite de gastos da API.',insufficient_quota:'A OpenAI bloqueou a consulta por falta de créditos ou limite de uso da API.',billing_hard_limit_reached:'A OpenAI informou que o limite de gastos da API foi atingido.'};
+          if(quotaMessages[upstreamCode])return json({error:quotaMessages[upstreamCode]+' O responsável precisa revisar o faturamento da API. Enquanto isso, use o modo local.',code:upstreamCode},502);
+          if(upstreamCode==='invalid_api_key')return json({error:'A OpenAI não aceitou a credencial configurada. O responsável precisa revisar a conexão. Use o modo local.',code:'invalid_api_key'},502);
+          if(upstreamCode==='model_not_found')return json({error:'O modelo de IA não está disponível neste projeto. Use o modo local enquanto o responsável revisa a configuração.',code:'model_not_found'},502);
+          return json({error:response.status===429?'O serviço de IA atingiu um limite temporário de requisições. Aguarde um pouco ou use o modo local.':'Não foi possível obter resposta da IA. Você pode usar o modo local.',code:response.status===429?'rate_limit':'provider_error'},502);
+        }
         const data=await response.json();
         const text=(data.output||[]).filter(item=>item.type==='message').flatMap(item=>item.content||[]).filter(item=>item.type==='output_text').map(item=>item.text).join('\n').trim();
         if(!text)return json({error:'A IA não retornou uma resposta completa. Use o modo local.',code:'empty_response'},502);

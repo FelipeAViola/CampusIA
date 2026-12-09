@@ -63,6 +63,11 @@ test('upstream failure does not expose provider error details',async()=>{
 test('an empty provider response is reported honestly',async()=>{
   const worker=createWorker({},async()=>Response.json({output:[]}));assert.equal((await worker.fetch(post({message:'Biblioteca?'}),env)).status,502);
 });
+test('provider billing quota is distinguished from a temporary rate limit',async()=>{
+  const worker=createWorker({},async()=>Response.json({error:{code:'insufficient_quota',message:'untrusted provider details'}},{status:429}));
+  const result=await (await worker.fetch(post({message:'Biblioteca?'}),env)).json();
+  assert.equal(result.code,'insufficient_quota');assert.ok(!JSON.stringify(result).includes('untrusted provider details'));
+});
 test('encrypted connector credential is decrypted only inside the server',async()=>{
   const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
   const fixture='sk-unit-test-credential-1234567890';
