@@ -36,7 +36,7 @@ Os fontes estáticos estão em `public/`, a API em `worker/index.mjs`. O build i
 
 O modo conectado usa a Responses API da OpenAI, com modelo configurado no servidor, `store: false`, respostas limitadas e timeout. Os segredos ficam nas variáveis hospedadas. Nunca colocar a chave no frontend, Git ou formulários do protótipo.
 
-- `OPENAI_API_KEY`: segredo provisionado pelo fluxo de OpenAI Developers.
+- `OPENAI_API_KEY`: segredo local provisionado pelo fluxo de OpenAI Developers. No servidor, a configuração segura também aceita `OPENAI_API_KEY_ENCRYPTED` e `OPENAI_API_KEY_PRIVATE_KEY`, ambos secretos, para abrir a credencial somente na memória do Worker.
 - `OPENAI_MODEL`: opcional; padrão `gpt-4.1-mini`.
 - `AI_ALLOWED_EMAILS`: contas autorizadas, separadas por vírgula. A conexão exige identidade autenticada da plataforma Sites; Aluno/Professor continua sendo navegação demonstrativa.
 

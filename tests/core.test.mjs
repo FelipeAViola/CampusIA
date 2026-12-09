@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
+import {generateKeyPairSync,publicEncrypt,constants} from 'node:crypto';
 import {createWorker} from '../worker/index.mjs';
 
 const math={};vm.createContext(math);vm.runInContext(await readFile(new URL('../public/math.js',import.meta.url),'utf8'),math);
@@ -61,6 +62,21 @@ test('upstream failure does not expose provider error details',async()=>{
 });
 test('an empty provider response is reported honestly',async()=>{
   const worker=createWorker({},async()=>Response.json({output:[]}));assert.equal((await worker.fetch(post({message:'Biblioteca?'}),env)).status,502);
+});
+test('encrypted connector credential is decrypted only inside the server',async()=>{
+  const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+  const fixture='sk-unit-test-credential-1234567890';
+  const sealed={AI_ALLOWED_EMAILS:env.AI_ALLOWED_EMAILS,
+    OPENAI_API_KEY_ENCRYPTED:publicEncrypt({key:publicKey,padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},Buffer.from(fixture)).toString('base64url'),
+    OPENAI_API_KEY_PRIVATE_KEY:privateKey.export({type:'pkcs8',format:'pem'})};
+  let authorization;
+  const worker=createWorker({},async(url,options)=>{authorization=options.headers.authorization;return Response.json({output:[{type:'message',content:[{type:'output_text',text:'Orientação.'}]}]});});
+  const status=await (await worker.fetch(new Request(origin+'/api/ai/status'),sealed)).json();assert.equal(status.configured,true);
+  const result=await worker.fetch(post({message:'Biblioteca?'}),sealed);assert.equal(result.status,200);assert.equal(authorization,'Bearer '+fixture);assert.ok(!(await result.text()).includes(fixture));
+});
+test('incomplete encrypted setup stays unavailable',async()=>{
+  const response=await createWorker({}).fetch(new Request(origin+'/api/ai/status'),{AI_ALLOWED_EMAILS:env.AI_ALLOWED_EMAILS,OPENAI_API_KEY_ENCRYPTED:'not-a-credential'});
+  assert.equal((await response.json()).configured,false);
 });
 test('per-instance request limit prevents a burst of provider calls',async()=>{
   let calls=0;const worker=createWorker({},async()=>{calls++;return Response.json({output:[{type:'message',content:[{type:'output_text',text:'Orientação.'}]}]});});
